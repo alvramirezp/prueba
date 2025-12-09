@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compás Maestro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+        
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7; /* Fondo muy claro */
+        }
+        /* Estilo para las figuras musicales arrastrables */
+        .note-card {
+            cursor: grab;
+            transition: transform 0.1s;
+            /* Importante: ya no tiene draggable="true" en el HTML */
+        }
+        .note-card:active {
+            cursor: grabbing;
+            /* La transformación en drag es manejada por el JS para unificar mouse/touch */
+            z-index: 50;
+        }
+                
+        /* Estilo de tarjeta para cada compás */
+        .measure-box {
+            min-height: 120px; 
+            background-color: #e0f2fe; /* Fondo azul muy claro */
+            transition: border-color 0.3s, box-shadow 0.3s;
+            position: relative;
+            padding: 0.75rem; 
+            display: flex;
+            align-items: center;
+            overflow-x: auto; /* Permite scroll horizontal si hay muchas notas */
+                        
+            /* Estilo de tarjeta */
+            border: 3px solid #3b82f6; /* Borde primario */
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); /* shadow-md */
+        }
+                
+        /* Estilos de feedback para compases */
+        .correct-border {
+            border-color: #10b981 !important; /* Verde esmeralda para correcto */
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.6); 
+        }
+        .error-border {
+            border-color: #ef4444 !important; /* Rojo para error */
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); 
+            animation: shake 0.5s;
+        }
+        /* Animación para el error */
+        @keyframes shake {
+            0%, 100% {transform: translateX(0);}
+            20%, 60% {transform: translateX(-5px);}
+            40%, 80% {transform: translateX(5px);}
+        }
+        /* Estilo para el botón de indicación de compás activo */
+        .active-ts {
+            ring: 4px; 
+            ring-offset: 2px; 
+            ring-color: #f59e0b; /* yellow-500 */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); /* shadow-2xl */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pt-4 pb-64">
+    <header class="container mx-auto px-4 mb-8">
+        <div class="flex flex-col items-center bg-white p-4 rounded-xl shadow-lg border-b-4 border-yellow-500">
+            <h1 class="text-3xl md:text-5xl font-extrabold text-blue-700 tracking-wider text-center mb-4">
+                Compás Maestro
+            </h1>
+            <div class="flex justify-center items-center w-full max-w-4xl space-x-2 md:space-x-4">
+                <p class="font-bold text-gray-700">Selecciona el compás:</p>                                
+                <div id="time-signature-selector" class="flex space-x-2 md:space-x-4">
+                    <button data-beats="2" class="ts-btn flex flex-col justify-center items-center bg-purple-500 hover:bg-purple-600 text-white font-black py-2 px-4 md:py-3 md:px-6 rounded-lg shadow-md transition-all border-b-4 border-purple-700">
+                        <span class="text-xl leading-none">2</span>
+                        <span class="text-xl leading-none">4</span>
+                    </button>
+                    <button data-beats="3" class="ts-btn flex flex-col justify-center items-center bg-pink-500 hover:bg-pink-600 text-white font-black py-2 px-4 md:py-3 md:px-6 rounded-lg shadow-md transition-all border-b-4 border-pink-700">
+                        <span class="text-xl leading-none">3</span>
+                        <span class="text-xl leading-none">4</span>
+                    </button>
+                    <button data-beats="4" class="ts-btn flex flex-col justify-center items-center bg-teal-500 hover:bg-teal-600 text-white font-black py-2 px-4 md:py-3 md:px-6 rounded-lg shadow-md transition-all border-b-4 border-teal-700">
+                        <span class="text-xl leading-none">4</span>
+                        <span class="text-xl leading-none">4</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+    
+    <main class="container mx-auto px-4 flex-grow">
+                
+        <div id="feedback-message" class="text-center mb-6 h-10">
+            </div>
+        
+        <div id="work-area" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="measure-box relative" data-measure-id="1"></div>
+            <div class="measure-box relative" data-measure-id="2"></div>
+            <div class="measure-box relative" data-measure-id="3"></div>
+            <div class="measure-box relative" data-measure-id="4"></div>
+        </div>
+        
+        <div class="flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-8 mt-8">
+                        
+            <button id="verify-button" class="w-full md:w-auto bg-green-500 hover:bg-green-600 text-white font-extrabold py-3 px-8 rounded-lg shadow-xl border-b-4 border-green-700 transition-all transform hover:scale-105">
+                Verificar Compases
+            </button>
+                        
+            <button id="reset-button" class="w-full md:w-auto bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-lg shadow-xl border-b-4 border-red-700 transition-colors">
+                Empezar de Nuevo
+            </button>
+        </div>
+    </main>
+    
+    <footer class="fixed bottom-0 left-0 right-0 bg-blue-700 text-white p-4 shadow-2xl z-40 border-t-8 border-yellow-500">
+        <div class="container mx-auto">
+            <h3 class="text-xl font-bold mb-2 text-center md:text-left">Arrastra:</h3>
+                        
+            <div class="flex flex-col space-y-2"> 
+                <div class="flex items-center">
+                    <h4 class="text-lg font-semibold w-24 flex-shrink-0 mr-4 hidden sm:block pt-0">Figuras:</h4>
+                    <div id="note-figures" class="flex space-x-3 overflow-x-auto flex-grow pb-1">
+                                                
+                        <div class="flex flex-col items-center flex-shrink-0">
+                            <span class="text-xs font-semibold text-white mb-0.5 whitespace-nowrap">Redonda</span>
+                            <div data-value="4" data-name="Redonda" class="note-card bg-white text-blue-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-blue-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(0.10) translate(150, 867)"><path fill="currentColor" d="m 215,112 c -50,0 -69,-43 -69,-88 0,-77 57,-136 134,-136 50,0 69,43 69,88 0,77 -57,136 -134,136 z M 495,0 c 0,-43 -35,-76 -73,-97 -53,-30 -113,-41 -174,-41 -61,0 -122,11 -175,41 -38,21 -73,54 -73,97 0,43 35,76 73,97 53,30 114,41 175,41 61,0 121,-11 174,-41 38,-21 73,-54 73,-97 z"/></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0">
+                            <span class="text-xs font-semibold text-white mb-0.5 whitespace-nowrap">Blanca</span>
+                            <div data-value="2" data-name="Blanca" class="note-card bg-white text-blue-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-blue-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(2.6) translate(-225, -200)"><g transform="rotate(180, 240, 230)"><path fill="currentColor" fill-rule="evenodd" d="M 237.68484,218.18353 C 234.289,220.0035 232.47956,223.29808 233.59262,225.77649 C 234.77988,228.42013 238.85963,229.16621 242.6992,227.44186 C 246.53876,225.7175 248.69136,222.17246 247.5041,219.52883 C 246.31683,216.88519 242.23709,216.13911 238.39752,217.86346 C 238.15755,217.97123 237.91124,218.0622 237.68484,218.18353 z M 238.79457,220.42569 C 239.0358,220.30136 239.28005,220.20766 239.53576,220.09282 C 242.80883,218.62288 245.96997,218.55375 246.59187,219.93851 C 247.21377,221.32327 245.06209,223.64013 241.78902,225.11008 C 238.51594,226.58002 235.3548,226.64915 234.73291,225.26439 C 234.15959,223.98781 235.94804,221.89278 238.79457,220.42569 z "/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="butt" d="M 234.05234,224.51692 L 234.05234,258.10449"/></g></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0">
+                            <span class="text-xs font-semibold text-white mb-0.5 whitespace-nowrap">Negra</span>
+                            <div data-value="1" data-name="Negra" class="note-card bg-white text-blue-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-blue-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(1) translate(-80, -75)"><path fill="currentColor" d="m 114.62603,190.24722 c 3.08345,0.0402 6.42199,-0.73449 9.57812,-2.22266 6.942,-3.27613 11.82613,-9.41389 12,-15.08008 l 0.0137,0 0,-91.251944 c 0,0 0.0763,-0.44172 -0.36246,-0.62758 -0.38564,-0.16337 -1.897,-0.16658 -2.23897,3.4e-4 -0.36348,0.17743 -0.31654,0.62723 -0.31654,0.62723 l 0,84.464834 c -3.90219,-3.36802 -10.9033,-3.54143 -17.50586,-0.43359 -8.65172,4.07873 -13.78232,12.37845 -11.45899,18.53711 1.38888,3.68039 5.23971,5.92044 10.29102,5.98633 z"/></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0">
+                            <span class="text-xs font-semibold text-white mb-0.5 whitespace-nowrap">Corchea</span>
+                            <div data-value="0.5" data-name="Corchea" class="note-card bg-white text-blue-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-blue-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(1.2) translate(-5, 5)"><path fill="currentColor" d="M 23.7,87.9 C 18.1,82.8 21.2,74.7 30.4,69.9 C 33.5,68.4 35.8,67.7 39.8,67.8 C 42.3,67.9 45.1,69.3 45.1,69.3 C 45.1,51.2 45.0,17.0 45.0,0.2 C 46.0,0.2 46.7,0.1 48.1,0.1 C 48.1,1.1 48.1,1.9 48.1,2.7 C 48.1,3.6 48.1,4.1 48.2,4.7 C 49.2,11.0 50.6,13.5 57.6,21.2 C 66.5,31.1 69.1,37.0 69.1,44.9 C 69.0,52.3 62.5,68.1 61.1,67.5 C 63.1,61.9 65.9,55.9 66.6,50.9 C 67.5,44.8 65.0,36.2 61.0,31.7 C 57.8,27.9 50.2,24.6 48.1,24.6 C 48.1,24.6 48.0,61.0 48.0,74.8 C 48.0,77.1 45.9,81.2 44.7,82.6 C 39.2,89.2 28.5,92.2 23.7,87.9 z"/></g></svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex items-center">
+                    <h4 class="text-lg font-semibold w-24 flex-shrink-0 mr-4 hidden sm:block pt-0">Silencios:</h4>
+                    <div id="rest-figures" class="flex space-x-3 overflow-x-auto flex-grow pb-1">
+                                                
+                        <div class="flex flex-col items-center flex-shrink-0 pt-0">
+                            <div data-value="4" data-name="S. Redonda" class="note-card bg-white text-gray-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-gray-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(1.5) translate(-15, 0)"><line x1="15" y1="35" x2="65" y2="35" stroke="currentColor" stroke-width="2"/><rect x="25" y="35" width="30" height="10" fill="currentColor"/></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0 pt-0">
+                            <div data-value="2" data-name="S. Blanca" class="note-card bg-white text-gray-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-gray-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(1.5) translate(-15, -20)"><rect x="25" y="55" width="30" height="10" fill="currentColor"/><line x1="15" y1="65" x2="65" y2="65" stroke="currentColor" stroke-width="2"/></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0 pt-0">
+                            <div data-value="1" data-name="S. Negra" class="note-card bg-white text-gray-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-gray-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(0.30) translate(-230, -320)"><path fill="currentColor" d="m414.37 453.28c0 18.812-37.624 47.03-37.624 84.655 0 14.109 28.218 56.436 47.03 79.952-9.4061-4.703-18.812-9.4061-32.921-9.4061-28.218 0-37.624 23.515-37.624 37.624 0 9.4061 9.4061 18.812 14.109 28.218-28.218-18.812-47.03-37.624-47.03-56.436 0-47.03 32.122-30.57 55.637-39.976-23.515-23.515-46.231-58.788-46.231-72.897 0-9.4061 28.218-42.327 37.624-65.842v-14.109c0-14.109-9.4061-32.921-14.109-47.03 18.812 23.515 61.139 65.843 61.139 75.249z"/></g></svg>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-center flex-shrink-0 pt-0">
+                            <div data-value="0.5" data-name="S. Corchea" class="note-card bg-white text-gray-800 p-1 rounded-lg shadow-lg flex flex-col items-center border-b-4 border-gray-900">
+                                <svg width="50" height="50" viewBox="0 0 80 120" class="w-full h-full"><g transform="scale(7.2) translate(-527, -71)"><path fill="currentColor" d="M 531.098,74.847 C 530.578,74.945 530.18,75.304 530,75.8 C 529.961,75.96 529.961,75.999 529.961,76.218 C 529.961,76.519 529.98,76.679 530.121,76.917 C 530.32,77.316 530.738,77.636 531.215,77.753 C 531.715,77.894 532.551,77.773 533.508,77.456 L 533.746,77.374 L 532.57,80.624 L 531.414,83.87 C 531.414,83.87 531.453,83.89 531.516,83.933 C 531.633,84.011 531.832,84.07 531.973,84.07 C 532.211,84.07 532.512,83.933 532.551,83.812 C 532.551,83.773 533.109,81.878 533.785,79.628 L 534.98,75.503 L 534.941,75.445 C 534.844,75.324 534.645,75.285 534.523,75.382 C 534.484,75.421 534.422,75.503 534.383,75.562 C 534.203,75.863 533.746,76.398 533.508,76.597 C 533.289,76.777 533.168,76.796 532.969,76.718 C 532.789,76.62 532.73,76.519 532.609,75.98 C 532.492,75.445 532.352,75.202 532.051,75.003 C 531.773,74.824 531.414,74.765 531.098,74.847 z "/></g></svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+    
+    <script type="module">
+        // ====================================================================
+        // CONFIGURACIÓN DE FIREBASE (SIN CAMBIOS)
+        // ====================================================================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null; 
+        
+        let app, db, auth;
+        if (Object.keys(firebaseConfig).length > 0) {
+            setLogLevel('Debug');
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+                        
+            async function authenticate() {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                        // console.log("Usuario autenticado con token personalizado.");
+                    } else {
+                        await signInAnonymously(auth);
+                        // console.log("Usuario autenticado anónimamente.");
+                    }
+                } catch (error) {
+                    console.error("Error de autenticación de Firebase:", error);
+                }
+            }
+            authenticate();
+        } else {
+            // console.warn("Configuración de Firebase no proporcionada. Funcionalidad de base de datos desactivada.");
+        }
+
+        // ====================================================================
+        // LÓGICA PRINCIPAL DE LA APLICACIÓN "COMPÁS MAESTRO"
+        // ====================================================================
+
+        // Referencias del DOM        
+        const noteCards = document.querySelectorAll('.note-card'); 
+        const measureBoxes = document.querySelectorAll('.measure-box');
+        const tsButtons = document.querySelectorAll('.ts-btn');
+        const verifyButton = document.getElementById('verify-button');
+        const resetButton = document.getElementById('reset-button');
+        const feedbackMessage = document.getElementById('feedback-message');
+                
+        let currentBeats = 2; // Tiempos actuales (inicia en 2/4)
+        
+        // SVG para la clave de sol (Clave de Sol actualizada por el usuario)        
+        const clefSVG = `
+            <svg class="h-10 w-auto text-blue-800 flex-shrink-0" viewBox="0 0 70 150" fill="currentColor" stroke="none">
+                <path d="M 51.6875 5.25 C 46.2614 5.10907 39.913601 18.0682 40.125 29.625 C 40.173525 33.145495 41.284906 40.284396 42.90625 49.25 C 32.682506 59.830802 20.8125 70.690344 20.8125 84.9375 C 20.6493 97.9951 28.628901 114.63275 47.5625 114.46875 C 50.468496 114.45379 53.083256 114.08551 55.40625 113.46875 C 57.136863 122.96051 58.28755 130.44986 58.28125 133.90625 C 58.342289 147.54665 40.421185 148.89665 39.5625 141.0625 C 43.339077 140.933 46.343749 137.92554 46.34375 134.21875 C 46.34375 130.42875 43.205801 127.34375 39.3125 127.34375 C 37.17097 127.34375 35.262735 128.28174 33.96875 129.75 C 33.939474 129.78322 33.90363 129.80999 33.875 129.84375 C 33.582537 130.14805 33.337402 130.5242 33.09375 130.9375 C 32.296132 132.29048 31.777697 134.23 31.75 137 C 31.75 148.425 60.624999 155.77399 60.625 133.25 C 60.670146 130.22476 59.367494 122.53454 57.46875 112.84375 C 78.071859 105.38688 72.895938 74.799768 53.9375 74.65625 C 52.467771 74.671103 51.05116 74.841958 49.6875 75.1875 C 48.608241 69.990611 47.566125 64.946633 46.65625 60.3125 C 53.855246 53.240996 60.140557 44.087537 60 27.21875 C 60.0222 15.10525 55.986101 5.3909999 51.6875 5.25 z M 52.96875 16.96875 C 55.424716 16.731569 57.375 19.01225 57.375 24.03125 C 57.5739 32.651306 51.535029 40.178824 44.34375 47.75 C 43.656193 43.603397 43.204863 40.242781 43.15625 38.25 C 43.36025 24.784313 48.875473 17.364052 52.96875 16.96875 z M 45.25 61.65625 C 46.126787 66.171363 47.074325 70.927645 48.03125 75.71875 C 35.482648 80.183291 29.46094 97.673077 47.25 105.5 C 36.406884 96.268947 41.744469 85.342498 49.5625 83.4375 C 51.528076 93.254463 53.447767 102.93731 55 111.3125 C 52.892622 112.04572 50.433588 112.48076 47.5625 112.5 C 40.3808 112.5 26.03125 107.9268 26.03125 90.625 C 26.03125 76.131062 36.077645 70.241463 45.25 61.65625 z M 51.34375 83.125 C 51.657197 83.106322 51.995516 83.113673 52.3125 83.125 C 65.37492 83.125 70.302125 103.86782 57 110.5 C 55.344959 102.18075 53.338378 92.63963 51.34375 83.125 z " />
+            </svg>
+        `;
+                
+        // Genera el HTML para la indicación de compás (ej: 2/4)        
+        const timeSigHTML = (beats) => {
+            const numerator = beats;
+            const denominator = 4; // Asumimos compás simple de negra (4)
+
+            return `
+                <div id="current-ts" class="flex flex-col items-center justify-center text-blue-800 mx-3">
+                    <span class="text-3xl font-extrabold leading-none">${numerator}</span>
+                    <span class="text-3xl font-extrabold leading-none">${denominator}</span>
+                </div>
+            `;
+        };
+                
+        // Genera el HTML para la barra de compás final        
+        const endBarHTML = `
+            <div class="absolute right-0 top-0 h-full w-4 flex-shrink-0">
+                <div class="h-full w-1 bg-gray-900 mx-1"></div>
+                <div class="h-full w-2 bg-gray-900 absolute right-0 top-0"></div>
+            </div>
+        `;
+                
+        // Estructura de la clave y el indicador de compás para el primer compás        
+        const measureHeaderHTML = (beats) => `
+            <div id="measure-header" class="flex items-center flex-shrink-0 pr-4 h-full absolute left-0 top-0 bottom-0 bg-blue-100/50 rounded-l-xl p-3 z-10">
+                ${clefSVG}
+                ${timeSigHTML(beats)}
+            </div>
+        `;
+
+        // -----------------------        
+        // 1. Manejo de Indicación de Compás (SIN CAMBIOS)
+        // -----------------------
+        
+        function updateTimeSignature(beats) {
+            currentBeats = beats;                        
+            // Actualizar estilos del botón activo            
+            document.querySelectorAll('.ts-btn').forEach(btn => {
+                btn.classList.remove('active-ts');
+            });
+            const activeBtn = document.querySelector(`[data-beats="${beats}"]`);
+            if (activeBtn) {
+                activeBtn.classList.add('active-ts');
+            }
+            
+            // Limpiar y reinsertar la cabecera del compás SÓLO en el primer compás            
+            measureBoxes.forEach(box => {
+                const header = box.querySelector('#measure-header');
+                if (header) header.remove();
+                // Restablecer el padding original
+                box.style.paddingLeft = '0.75rem';
+            });
+            
+            const firstMeasure = measureBoxes[0];                        
+            // Insertar la nueva cabecera y ajustar el padding para el espacio            
+            firstMeasure.insertAdjacentHTML('afterbegin', measureHeaderHTML(beats));
+            firstMeasure.style.paddingLeft = '6.5rem';
+            
+            // Asegurar que todos los compases tienen la barra final            
+            measureBoxes.forEach(box => {
+                // Si la barra final no existe, la inserta (para compases 2, 3 y 4)
+                if (!box.querySelector('.absolute.right-0')) {
+                    box.insertAdjacentHTML('beforeend', endBarHTML);
+                }
+            });
+            clearFeedback(); // Limpiar feedback al cambiar el compás        
+        }
+        
+        tsButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const beats = parseFloat(btn.dataset.beats);
+                updateTimeSignature(beats);
+            });
+        });
+
+        // -----------------------        
+        // 2. Lógica de Drag & Drop (UNIFICADA MOUSE Y TOUCH) - MODIFICADA
+        // -----------------------
+        
+        let draggedNoteData = null; // Almacena la data de la nota (valor, html)
+        let floatingNote = null;    // El elemento visual que sigue al ratón/dedo
+        let offsetX = 0;            // Desplazamiento X del cursor dentro de la nota
+        let offsetY = 0;            // Desplazamiento Y del cursor dentro de la nota
+
+        // --- Funciones Auxiliares ---
+
+        // Función para obtener las coordenadas correctas (Mouse o Touch)
+        function getCoords(e) {
+            if (e.touches) {
+                // Es evento táctil
+                return { 
+                    clientX: e.touches[0].clientX, 
+                    clientY: e.touches[0].clientY 
+                };
+            }
+            // Es evento de ratón
+            return { 
+                clientX: e.clientX, 
+                clientY: e.clientY 
+            };
+        }
+
+        // Función para obtener el compás bajo la posición actual
+        function getTargetMeasure(x, y) {
+            // Es necesario ocultar temporalmente la nota flotante para que el elemento de abajo sea visible
+            if (floatingNote) floatingNote.style.pointerEvents = 'none';
+            const elementBelow = document.elementFromPoint(x, y);
+            if (floatingNote) floatingNote.style.pointerEvents = 'auto';
+
+            return elementBelow ? elementBelow.closest('.measure-box') : null;
+        }
+
+        // Función para crear el elemento flotante al iniciar el arrastre
+        function createFloatingNote(card) {
+            // 1. Clonar la tarjeta original
+            const clone = card.cloneNode(true); 
+            // 2. Aplicar estilos para que flote
+            clone.style.position = 'fixed';
+            clone.style.zIndex = '1000';
+            clone.style.pointerEvents = 'none'; // Importante para detectar el compás debajo
+            clone.style.opacity = '0.8';
+            clone.style.transform = 'scale(1.1)';
+            clone.style.transition = 'none'; // Quitar transiciones para movimiento instantáneo
+            
+            document.body.appendChild(clone);
+            return clone;
+        }
+
+        // --- Manejadores de Eventos ---
+
+        // INICIO DEL ARRASTRE (mousedown o touchstart)
+        function handleStart(e) {
+            // Previene el arrastre nativo del navegador para evitar conflictos en escritorio y el scroll en móvil
+            e.preventDefault(); 
+            
+            const card = e.currentTarget;
+            const { clientX, clientY } = getCoords(e);
+            const rect = card.getBoundingClientRect();
+
+            // 1. Calcular Offset (dónde pincha el cursor dentro de la nota)
+            offsetX = clientX - rect.left;
+            offsetY = clientY - rect.top;
+
+            // 2. Crear el elemento flotante
+            floatingNote = createFloatingNote(card);
+            
+            // 3. Almacenar los datos de la nota
+            draggedNoteData = {
+                value: parseFloat(card.dataset.value),
+                name: card.dataset.name,
+                // Usamos el outerHTML del SVG interno para la inserción final
+                html: card.querySelector('svg').outerHTML, 
+                isRest: card.dataset.name.startsWith('S.')
+            };
+
+            // 4. Mover el elemento a la posición inicial (para que aparezca bajo el cursor)
+            floatingNote.style.left = `${clientX - offsetX}px`;
+            floatingNote.style.top = `${clientY - offsetY}px`;
+
+            // 5. Iniciar la escucha global
+            document.addEventListener('mousemove', handleMove);
+            document.addEventListener('mouseup', handleEnd);
+            document.addEventListener('touchmove', handleMove, { passive: false }); // {passive: false} permite el preventDefault
+            document.addEventListener('touchend', handleEnd);
+        }
+
+        // MOVIMIENTO (mousemove o touchmove)
+        function handleMove(e) {
+            if (!floatingNote) return;
+
+            // Bloquea el scroll del navegador en dispositivos táctiles
+            if (e.touches) e.preventDefault(); 
+            
+            const { clientX, clientY } = getCoords(e);
+
+            // Mover el elemento flotante
+            floatingNote.style.left = `${clientX - offsetX}px`;
+            floatingNote.style.top = `${clientY - offsetY}px`;
+
+            // Resaltar el compás debajo
+            measureBoxes.forEach(box => box.classList.remove('ring-4', 'ring-blue-400'));
+            const targetMeasure = getTargetMeasure(clientX, clientY);
+            if (targetMeasure) {
+                targetMeasure.classList.add('ring-4', 'ring-blue-400');
+            }
+        }
+
+        // FIN DEL ARRASTRE (mouseup o touchend)
+        function handleEnd(e) {
+            if (!floatingNote) return;
+
+            // 1. Quitar los listeners globales
+            document.removeEventListener('mousemove', handleMove);
+            document.removeEventListener('mouseup', handleEnd);
+            document.removeEventListener('touchmove', handleMove);
+            document.removeEventListener('touchend', handleEnd);
+
+            // 2. Determinar la posición de soltado (usamos changedTouches para touchend)
+            const endCoords = e.changedTouches ? { 
+                clientX: e.changedTouches[0].clientX, 
+                clientY: e.changedTouches[0].clientY 
+            } : { 
+                clientX: e.clientX, 
+                clientY: e.clientY 
+            };
+
+            // 3. Identificar el compás de destino
+            const targetMeasure = getTargetMeasure(endCoords.clientX, endCoords.clientY);
+
+            // 4. Insertar la nota si se soltó sobre un compás válido
+            if (targetMeasure && draggedNoteData) {
+                insertNoteIntoMeasure(targetMeasure, draggedNoteData);
+            }
+            
+            // 5. Limpiar el estado
+            measureBoxes.forEach(box => box.classList.remove('ring-4', 'ring-blue-400'));
+            document.body.removeChild(floatingNote);
+            floatingNote = null;
+            draggedNoteData = null;
+            
+            clearFeedback();
+        }
+
+        // Función que inserta la nota final
+        function insertNoteIntoMeasure(box, noteData) {
+            const bgColor = noteData.isRest ? 'bg-gray-200' : 'bg-yellow-200';
+            const textColor = noteData.isRest ? 'text-gray-800' : 'text-blue-800';
+
+            const noteElement = document.createElement('div');
+            noteElement.innerHTML = `
+                <div class="p-1 ${bgColor} ${textColor} rounded-md shadow-inner">
+                    ${noteData.html}
+                </div>
+                <button class="remove-note absolute -top-2 -right-2 bg-red-600 hover:bg-red-700 text-white rounded-full w-5 h-5 text-xs font-bold opacity-0 group-hover:opacity-100 transition-opacity" title="Quitar nota">
+                    &times;
+                </button>
+            `;
+            // Clases para la figura/silencio que ha sido soltada
+            noteElement.classList.add('relative', 'group', 'note-in-measure', 'cursor-pointer', 'flex', 'flex-col', 'items-center', 'mx-1', 'flex-shrink-0');
+            noteElement.setAttribute('data-value', noteData.value);
+
+            // Insertar la nota antes de la barra de compás final
+            const endBar = box.querySelector('.absolute.right-0');
+            if (endBar) { 
+                box.insertBefore(noteElement, endBar);
+            } else {
+                box.appendChild(noteElement); 
+            }
+        }
+
+
+        // --- ASIGNACIÓN DE EVENTOS (Reemplazando dragstart/drop) ---
+        noteCards.forEach(card => {
+            // 1. Asignar los nuevos listeners para el inicio del arrastre (Mouse y Táctil)
+            card.addEventListener('mousedown', handleStart);
+            card.addEventListener('touchstart', handleStart); 
+        });
+
+        // Se mantiene la delegación de eventos para el botón de borrar.
+        measureBoxes.forEach(box => {
+            box.addEventListener('click', (e) => {
+                if (e.target.classList.contains('remove-note')) {
+                    const noteToRemove = e.target.closest('.note-in-measure');
+                    if (noteToRemove) {
+                        noteToRemove.remove();
+                        clearFeedback();
+                    }
+                }
+            });
+        });
+
+        // -----------------------        
+        // 3. Funciones de Verificación y Feedback (SIN CAMBIOS)
+        // -----------------------
+        
+        // Calcula el valor total de las figuras (o silencios) dentro de un compás        
+        function calculateMeasureValue(measureBox) {
+            let totalValue = 0;
+            measureBox.querySelectorAll('.note-in-measure').forEach(note => {
+                totalValue += parseFloat(note.getAttribute('data-value'));
+            });
+            // Usamos toFixed(2) y parseFloat para mitigar errores de punto flotante al sumar 0.5
+            return parseFloat(totalValue.toFixed(2));         
+        }
+        
+        // Limpia los estilos de feedback y el mensaje global        
+        function clearFeedback() {
+            feedbackMessage.innerHTML = '';
+            measureBoxes.forEach(box => {
+                box.classList.remove('correct-border', 'error-border');
+            });
+        }
+        
+        // Ejecuta la lógica de verificación en todos los compases        
+        function verifyMeasures() {
+            let allCorrect = true;
+            measureBoxes.forEach(box => {
+                const calculatedValue = calculateMeasureValue(box);
+                // Compara con el valor esperado (currentBeats) con una pequeña tolerancia (0.01)
+                const isCorrect = Math.abs(calculatedValue - currentBeats) < 0.01; 
+                
+                box.classList.remove('correct-border', 'error-border');
+                
+                if (isCorrect) {
+                    box.classList.add('correct-border');
+                } else {
+                    box.classList.add('error-border');
+                    allCorrect = false;
+                }
+            });
+            // Mostrar feedback global
+            feedbackMessage.classList.remove('text-red-600', 'text-green-600');
+            if (allCorrect) {
+                feedbackMessage.classList.add('text-green-600', 'font-black', 'text-2xl', 'md:text-4xl');
+                feedbackMessage.innerHTML = '¡Ritmo Perfecto! ¡Compases Correctos! 🥳';
+            } else {
+                feedbackMessage.classList.add('text-red-600', 'font-bold', 'text-xl', 'md:text-3xl');
+                feedbackMessage.innerHTML = '¡Revisa los compases en rojo! Te has pasado o te falta valor. 🤔';
+            }        
+        }
+        
+        // -----------------------        
+        // 4. Eventos de Botones (SIN CAMBIOS)
+        // -----------------------
+        
+        verifyButton.addEventListener('click', verifyMeasures);
+        
+        resetButton.addEventListener('click', () => {
+            // Eliminar todas las notas de todos los compases
+            measureBoxes.forEach(box => {
+                box.querySelectorAll('.note-in-measure').forEach(note => note.remove());
+            });
+            clearFeedback();
+        });
+
+        // -----------------------        
+        // 5. Inicialización (SIN CAMBIOS)
+        // -----------------------        
+        window.onload = () => {
+            // Iniciar con la indicación de compás por defecto (2/4)
+            updateTimeSignature(2);         
+        };
+    </script>
+</body>
+</html>
